@@ -52,8 +52,9 @@ Provide:
           'anthropic-version': '2023-06-01',
         },
         body: JSON.stringify({
-          model: 'claude-3-5-sonnet-20241022',
-          max_tokens: 1000,
+          model: 'claude-sonnet-5-6',
+          // Thinking counts toward this limit, so it leaves room for the answer.
+          max_tokens: 16000,
           messages: [{ role: 'user', content: prompt }],
         }),
       });
@@ -63,7 +64,14 @@ Provide:
       }
 
       const json = await response.json();
-      const outputText = json.content?.[0]?.text ?? '';
+      // A thinking block can come before the answer, so pick the text blocks by type.
+      const outputText: string = (json.content ?? [])
+        .filter((block: { type: string }) => block.type === 'text')
+        .map((block: { text: string }) => block.text)
+        .join('\n');
+      if (!outputText) {
+        throw new Error(`no answer text (stop reason: ${json.stop_reason})`);
+      }
       const category = FailureClassifier.classifyHeuristically(outputText, consoleLogs);
 
       return {
